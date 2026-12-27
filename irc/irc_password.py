@@ -41,8 +41,9 @@ def de_encode(out_length, in_length, input_buf, lowercase=False):
 
 
 def irc_password(ts, auth_code, nonce):
-    ts_mod = ts % 0x21d
-    ac_mod = auth_code % 0x21d
+    psk_len = len(psk)
+    ts_mod = ts % psk_len
+    ac_mod = auth_code % psk_len
     
     md5_inps = [
         psk,
@@ -53,10 +54,10 @@ def irc_password(ts, auth_code, nonce):
     ]
     md5_inps_lengths = [
         ac_mod,
-        0x21d - ac_mod,
+        psk_len - ac_mod,
         len(nonce),
         ts_mod,
-        0x21d - ts_mod
+        psk_len - ts_mod
     ]
     
     md5s = [hashlib.md5(), hashlib.md5()]

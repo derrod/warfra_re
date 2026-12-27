@@ -5,8 +5,9 @@ psk = open('../scripts/psk.bin', 'rb').read()
 
 
 def sign(ts, url, params, body):
+    psk_len = len(psk)
     ts = ts & 0x7fffffff
-    ts_mod = (ts + 0x1f) % 0x21d
+    ts_mod = (ts + 0x1f) % psk_len
     
     url = '/{}{}'.format(url, params).encode('ascii')
     body = '{}\n{}.'.format(body, ts).encode('ascii')
@@ -21,9 +22,9 @@ def sign(ts, url, params, body):
     hash_inps_lengths = [
         len(body),
         len(url),
-        0x21d - ts_mod,
+        psk_len - ts_mod,
         ts_mod,
-        0x21d,
+        psk_len,
     ]
     
     hashes = [sha256(), sha256()]

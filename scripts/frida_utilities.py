@@ -14,23 +14,34 @@ var new_irc_ip = '10.0.10.12';
 Java.perform(function () {
     // Function to hook is defined here
     
-    // Redirect IRC connection and log login details
+    // Redirect IRC connection and log login details (removed in 5.3.9.1+)
     let DeUtilModule = Java.use("com.digitalextremes.deutil.DeUtilModule");
-    DeUtilModule["login"].implementation = function (str, str2, str3, str4) {
-        console.log('[*] login is called' + ', user name: ' + str + ', user id: ' + str2 + ', auth code: ' + str3 + ', nonce string: ' + str4);
-        let ret = this.login(str, str2, str3, str4);
-        // console.log('login ret value is ' + ret);
-        return ret;
-    };
+    if (DeUtilModule["login"]) {
+        DeUtilModule["login"].implementation = function (str, str2, str3, str4) {
+            console.log('[*] login is called' + ', user name: ' + str + ', user id: ' + str2 + ', auth code: ' + str3 + ', nonce string: ' + str4);
+            let ret = this.login(str, str2, str3, str4);
+            // console.log('login ret value is ' + ret);
+            return ret;
+        };
+    }
 
-    DeUtilModule["openConnection"].implementation = function (strArr, krollFunction, z) {
-        console.log('[*] openConnection is called, IP(s): ' + strArr + ', callback: ' + krollFunction + ', IPv6: ' + z);
-        const testArr = Java.array('java.lang.String', [ new_irc_ip ]);
-        console.log('[!] Overwrote IP with: ' + testArr);
-        let ret = this.openConnection(testArr, krollFunction, z);
-        // console.log('openConnection ret value is ' + ret);
-        return ret;
-    };
+    if (DeUtilModule["openConnection"]) {
+        DeUtilModule["openConnection"].implementation = function (strArr, krollFunction, z) {
+            console.log('[*] openConnection is called, IP(s): ' + strArr + ', callback: ' + krollFunction + ', IPv6: ' + z);
+            const testArr = Java.array('java.lang.String', [ new_irc_ip ]);
+            console.log('[!] Overwrote IP with: ' + testArr);
+            let ret = this.openConnection(testArr, krollFunction, z);
+            // console.log('openConnection ret value is ' + ret);
+            return ret;
+        };
+    }
+
+    if (DeUtilModule["sendServerRequest"]) {
+        DeUtilModule["sendServerRequest"].implementation = function (api, httpGet, httpPost, verify, onFinish) {
+            console.log('[*] sendServerRequest is called, api: ' + api + ', httpGet: ' + httpGet + ', httpPost: ' + httpPost + ', verify: ' + verify);
+            return this.sendServerRequest(api, httpGet, httpPost, verify, onFinish);
+        };
+    }
     
     // Getting the asset decryption key
     let Binding = Java.use("ti.cloak.Binding");

@@ -1,9 +1,9 @@
 # Scripts
 
 - `decrypt_resources.py` will decrypt encrypted assets in the app (which is most of the business logic, it's an embedded web app using TitaniumSDK)
-- `frida_utilities.py` will attach to the Android app and log various pieces of information such as keys, salts, and disables SSL verficiation and redirects IRC connections to a local server
-  + This was created for the 32-bit ARM variant of version 4.15.3.0 of the app, but should work with newer version and on 64-bit as well
-- `psk.bin` is the pre-shared secret data that is used to create the IRC password and sign http requests
+- `frida_utilities.py` will attach to the Android app and log various pieces of information such as keys, salts, and disables SSL verification and redirects IRC connections to a local server
+  + Originally created for the 32-bit ARM variant of version 4.15.3.0; note that as of 5.3.9.1, `libdeutil.so` only exports its JNI entrypoints (OpenSSL/cURL/internal symbols are stripped and native IRC code has been removed), so only the Java hooks and `Java_com_digitalextremes_deutil_DeUtilModule_downloadUrl` apply without offset-based hooking
+- `psk.bin` is the pre-shared secret data (727 bytes as of 5.3.9.1) that is used to sign HTTP requests (and historically to derive the IRC password)
 
 ## Using the Frida script
 

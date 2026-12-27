@@ -8,7 +8,9 @@ from sign_request import sign
 from getpass import getpass
 from binascii import hexlify, unhexlify
 
-SALT = '7714ae5c45fd1c5991daada98fbbe4e41d907323d7375120cb111d2b3f4a3502'
+SALT = '3013b3befcd671d4fd5794d72cc1e92bb3770649d38ecaaf99da49cb3b1082a8'
+APP_VERSION = '5.3.9.1'
+CLIENT_TYPE = 'CAA'
 
 
 def get_unique_id():
@@ -38,7 +40,7 @@ def main(twofa=False, kick=False, do_logout=True, allow_kick=False, logout=False
             print('No user data to be loaded?')
             return
         
-        params = dict(accountId=user['id'], nonce=user['Nonce'])
+        params = dict(accountId=user['id'], nonce=user['Nonce'], ct=CLIENT_TYPE)
         r = s.post('https://mobile.warframe.com/api/logout.php', params=params, json=dict())
         print('Logout response:', r.text, '(1 means success)')
         return
@@ -54,8 +56,10 @@ def main(twofa=False, kick=False, do_logout=True, allow_kick=False, logout=False
     
     email = creds.get('email')
     if not email:
-        email = input('Email: ').strip()
+        email = input('Email: ').strip().lower()
         creds['email'] = email
+    else:
+        creds['email'] = email.lower()
     
     pwhash = creds.get('pwhash')
     if not pwhash:
@@ -75,31 +79,60 @@ def main(twofa=False, kick=False, do_logout=True, allow_kick=False, logout=False
 
     json.dump(creds, open('credentials.json', 'w'), indent=2, sort_keys=True)
     
-    params = dict(email=creds['email'], password=creds['pwhash'], date=creds['uuid'], appVersion='4.15.3.0', c=creds['cookie'], os='android', time=int(time.time()))
+    params = dict(
+        email=creds['email'],
+        password=creds['pwhash'],
+        date=creds['uuid'],
+        appVersion=APP_VERSION,
+        c=creds['cookie'],
+        os='android',
+        ClientType=CLIENT_TYPE,
+        time=int(time.time()),
+    )
     if kick:
         params['kick'] = 1
     
-    r = s.post('https://mobile.warframe.com/api/login.php', json=params)
+    r = s.post('https://mobile.warframe.com/api/login.php', params=dict(ct=CLIENT_TYPE), json=params)
     
     if r.status_code == 200:
+        user_data = r.json()
+        cross_save = False
+        if user_data.get('CrossSaveAccountId') is not None:
+            print('Cross-save account detected, re-authenticating against cross-save servers...')
+            cross_save = True
+            cs_query = dict(accountId=user_data['id'], nonce=user_data['Nonce'], ct=CLIENT_TYPE, mmf='0')
+            r = s.post('https://mobile.warframe.com/api/login.php', params=cs_query, json=params)
+            if r.status_code != 200:
+                print('Cross-save login failed:', r.status_code, r.content)
+                return
+            user_data = r.json()
+
         print('Login success!')
-        json.dump(r.json(), open('user.json', 'w'), indent=2, sort_keys=True)
-        user_id = r.json()['id']
-        nonce = r.json()['Nonce']
+        json.dump(user_data, open('user.json', 'w'), indent=2, sort_keys=True)
+        user_id = user_data['id']
+        nonce = user_data['Nonce']
+        mmf_suffix = '&mmf=0' if cross_save else ''
         
         print('Fetching "Inventory" data...')
-        r = s.post('https://mobile.warframe.com/api/inventory.php?accountId={}&nonce={}'.format(user_id, nonce), json=dict())
+        r = s.post(
+            'https://mobile.warframe.com/api/inventory.php?accountId={}&nonce={}&ct={}{}'.format(
+                user_id, nonce, CLIENT_TYPE, mmf_suffix
+            ),
+            json=dict(),
+        )
         json.dump(r.json(), open('inventory.json', 'w'), indent=2, sort_keys=True)
         
         # Signed request example; getting extractor data
         print('Fetching "Drones" data...')
         ts = int(time.time())
         url_path = 'api/drones.php'
-        url_params = '?accountId={}&nonce={}&GetActive=true&signed=true'.format(user_id, nonce)
+        url_params = '?GetActive=true&signed=true&accountId={}&nonce={}&ct={}{}'.format(
+            user_id, nonce, CLIENT_TYPE, mmf_suffix
+        )
         body = json.dumps({})
         # Turns out that while "signed" is in the URL parameters for this one, it's not actually signed, thanks DE!
         # signature = sign(ts, url_path, url_params, body)
-        # body += '\n' + signature
+        # body = signature
         
         r = s.post('https://mobile.warframe.com/{}{}'.format(url_path, url_params), data=body)
         json.dump(r.json(), open('drones.json', 'w'), indent=2, sort_keys=True)
@@ -107,20 +140,22 @@ def main(twofa=False, kick=False, do_logout=True, allow_kick=False, logout=False
         # Log out to prevent warning that a session is still logged in
         # (note: disable this if you wish to use the nonce for IRC login)
         if do_logout:
-            params = dict(accountId=user_id, nonce=nonce)
-            r = s.post('https://mobile.warframe.com/api/logout.php', params=params, json=dict())
+            logout_params = dict(accountId=user_id, nonce=nonce, ct=CLIENT_TYPE)
+            if cross_save:
+                logout_params['mmf'] = '0'
+            r = s.post('https://mobile.warframe.com/api/logout.php', params=logout_params, json=dict())
             print('Logout response:', r.text, '(1 means success)')
         return
     elif r.status_code == 403:
         print('Whoopsie!')
         print('Response body:\n\n', r.content)
-    elif r.status_code == 400 and r.text == 'new hardware detected':
+    elif r.status_code == 400 and ('new hardware detected' in r.text or 'new country detected' in r.text):
         if twofa:
             print('Error: too many recursions')
             return            
         _twofa = input('2FA code: ').strip()
-        r = s.post('https://mobile.warframe.com/api/authorizeNewHwid.php?code=' + _twofa, json=dict())
-        return main(twofa=True)
+        r = s.post('https://mobile.warframe.com/api/authorizeNewHwid.php', json=dict(code=_twofa, email=creds['email']))
+        return main(twofa=True, kick=kick, do_logout=do_logout, allow_kick=allow_kick)
     elif r.status_code == 409 and 'nonce still set' in r.text:
         if allow_kick:
             print('Session still active, retrying with kick...')

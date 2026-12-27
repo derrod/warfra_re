@@ -54,7 +54,7 @@ if shave > 0:
 print('date:', date)
 ```
 
-If the login response contains a non-null `CrossSaveAccountId`, resend the same login POST to `https://mobile.warframe.com/api/login.php?accountId=<account id>&nonce=<nonce>&ct=CAA&mmf=0` and include `&mmf=0` (for PC) on subsequent requests.
+For non-PC accounts with Cross-Save enabled, the platform server's login response will contain a non-null `CrossSaveAccountId`, indicating the client should redirect to the PC cross-save servers (`mobile.warframe.com`): resend the same login POST to `https://mobile.warframe.com/api/login.php?accountId=<account id>&nonce=<nonce>&ct=CAA&mmf=<platform suffix>` and include `&mmf=<platform suffix>` on subsequent requests (note: the Companion app only checks `CrossSaveAccountId` for presence and sends the platform `id` as `accountId`, whereas the base game sends `CrossSaveAccountId` itself; native PC accounts are already on PC servers and do not perform this redirect).
 
 Note that you may receive an error response indicating you need to 2FA or a session is still active.
 - Status code 400 & `new hardware detected` (or `new country detected`): wait for the 2FA code in your email, then send another POST with JSON body `{"code": "<2fa code>", "email": "<user email>"}` to `https://mobile.warframe.com/api/authorizeNewHwid.php` and try again
